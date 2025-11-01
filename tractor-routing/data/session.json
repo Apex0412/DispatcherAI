@@ -1,0 +1,15 @@
+{
+  "assign_cells": {},
+  "assign_lines": {},
+  "config": {
+    "tractors": 4,
+    "limit_km": 30,
+    "travel_mode": "driving",
+    "max_waypoints": 23,
+    "use_grid": true,
+    "use_roads": true,
+    "grid_cells": 64,
+    "google_key": "",
+    "google_ok": false
+  }
+}

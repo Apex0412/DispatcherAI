@@ -1,3 +1,3 @@
 # DispatcherAI
 
-Полный исходный код веб-платформы AIroad Tractor Dispatch расположен в каталоге [`project/`](project/). Подробная документация и инструкции по запуску — в [project/README.md](project/README.md).
+Полный исходный код веб-платформы AIroad Tractor Dispatch расположен в каталоге [`tractor-routing/`](tractor-routing/). В нём собраны сервер Flask, модуль построения маршрутов и статический фронтенд.
