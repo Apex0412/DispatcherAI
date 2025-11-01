@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>AIroad Tractor Dispatch</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-bar">
+        <div>
+          <h1>AIroad Tractor Dispatch</h1>
+          <p>Диспетчеризация уборочной техники с живым контролем маршрутов.</p>
+        </div>
+        <div class="top-bar-status">
+          <span class="status-pill idle" id="googleIndicator">Google API: неизвестно</span>
+          <div class="eta-chip">ETA: <span id="eta">--</span></div>
+        </div>
+      </header>
+      <div class="main">
+        <aside class="control-panel">
+          <section class="card">
+            <h2>Настройки</h2>
+            <div class="field">
+              <label for="googleKey">Google API Key</label>
+              <div class="field-inline">
+                <input type="text" id="googleKey" name="google_key" placeholder="AIza..." />
+                <button type="button" class="ghost" id="validateKey">Проверить</button>
+              </div>
+            </div>
+            <div class="field-grid">
+              <label>
+                Тракторов
+                <input type="number" id="tractors" name="tractors" min="1" value="4" />
+              </label>
+              <label>
+                Лимит км
+                <input type="number" id="limitKm" name="limit_km" min="1" step="1" value="30" />
+              </label>
+              <label>
+                Режим
+                <select id="travelMode" name="travel_mode">
+                  <option value="driving">Driving</option>
+                  <option value="walking">Walking</option>
+                  <option value="bicycling">Bicycling</option>
+                </select>
+              </label>
+              <label>
+                Max waypoints
+                <input type="number" id="maxWaypoints" name="max_waypoints" min="1" value="23" />
+              </label>
+              <label>
+                Сетка (N)
+                <input type="number" id="gridCells" name="grid_cells" min="4" value="64" />
+              </label>
+            </div>
+            <div class="toggle-group">
+              <label><input type="checkbox" id="useGrid" checked /> Использовать сетку</label>
+              <label><input type="checkbox" id="useRoads" checked /> Использовать дороги</label>
+            </div>
+            <div class="button-grid">
+              <button type="button" id="saveConfig">Сохранить</button>
+              <button type="button" id="loadData">Загрузить данные</button>
+              <button type="button" id="generateGrid">Сформировать сетку</button>
+              <button type="button" id="autoAssignGrid">Авто-распределение (сетка)</button>
+              <button type="button" id="autoAssignRoads">Авто-распределение (линии)</button>
+              <button type="button" id="autoAssignBoth">Авто-распределение (оба)</button>
+              <button type="button" id="clearAssignments">Очистить назначения</button>
+              <button type="button" id="buildRoutes" class="primary">Построить маршруты</button>
+              <button type="button" id="exportKml" class="ghost">Экспорт KML</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Отображение</h2>
+            <div class="toggle-group column">
+              <label><input type="checkbox" data-layer-toggle="polygon" checked /> Полигон города</label>
+              <label><input type="checkbox" data-layer-toggle="roads" checked /> Линии дорог</label>
+              <label><input type="checkbox" data-layer-toggle="grid" checked /> Сетка</label>
+              <label><input type="checkbox" data-layer-toggle="routes" checked /> Маршруты</label>
+            </div>
+            <label class="focus-select">
+              Фокус на трактор
+              <select id="tractorFocus">
+                <option value="">Все тракторы</option>
+              </select>
+            </label>
+            <div class="legend" id="legend"></div>
+          </section>
+
+          <section class="card progress" id="progressCard">
+            <div class="progress-head">
+              <span class="progress-title">Прогресс маршрутизации</span>
+              <span id="progressLabel">Ожидание действий</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-value" id="progressBar"></div>
+            </div>
+          </section>
+        </aside>
+
+        <div class="workspace">
+          <div id="map"></div>
+          <section class="card log-card">
+            <div class="log-head">
+              <h2>Живой лог</h2>
+              <div class="log-tools">
+                <button type="button" id="clearLog" class="ghost">Очистить</button>
+              </div>
+            </div>
+            <div id="logLines" class="log-lines"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="{{ url_for('static', filename='app.js') }}" type="module"></script>
+  </body>
+</html>
