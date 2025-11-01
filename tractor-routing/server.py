@@ -82,7 +82,17 @@ def load_data():
     state.set_city_polygon(mapping(polygon), polygon)
     state.set_roads_geojson(roads_geojson)
     polygon_geojson = mapping(polygon)
-    return jsonify({"ok": True, "polygon": polygon_geojson, "roads": roads_geojson})
+    response = {
+        "ok": True,
+        "polygon": polygon_geojson,
+        "roads": state.get_colored_roads(),
+        "assignments": state.get_assignment_snapshot(),
+        "colors": state.get_tractor_colors(),
+    }
+    grid = state.get_colored_grid()
+    if grid:
+        response["grid"] = grid
+    return jsonify(response)
 
 
 @app.post("/api/grid")
@@ -96,7 +106,7 @@ def generate_grid():
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
     state.set_grid_geojson(grid)
-    return jsonify({"ok": True, "grid": grid})
+    return jsonify({"ok": True, "grid": state.get_colored_grid(), "assignments": state.get_assignment_snapshot()})
 
 
 @app.post("/api/assign/cell")
@@ -110,7 +120,13 @@ def assign_cell():
         return jsonify({"ok": False, "error": "Неверные параметры"})
     if not state.assign_cell(cell_id, int(tractor)):
         return jsonify({"ok": False, "error": "Ячейка не найдена"})
-    return jsonify({"ok": True})
+    return jsonify(
+        {
+            "ok": True,
+            "assignments": state.get_assignment_snapshot(),
+            "grid": state.get_colored_grid(),
+        }
+    )
 
 
 @app.post("/api/assign/line")
@@ -124,7 +140,26 @@ def assign_line():
         return jsonify({"ok": False, "error": "Неверные параметры"})
     if not state.assign_line(line_id, int(tractor)):
         return jsonify({"ok": False, "error": "Линия не найдена"})
-    return jsonify({"ok": True})
+    return jsonify(
+        {
+            "ok": True,
+            "assignments": state.get_assignment_snapshot(),
+            "roads": state.get_colored_roads(),
+        }
+    )
+
+
+@app.post("/api/assign/clear")
+def clear_assignments():
+    state.clear_assignments()
+    return jsonify(
+        {
+            "ok": True,
+            "assignments": state.get_assignment_snapshot(),
+            "grid": state.get_colored_grid(),
+            "roads": state.get_colored_roads(),
+        }
+    )
 
 
 def _build_adjacency(features: List[Dict]) -> Dict[str, Set[str]]:
@@ -289,7 +324,16 @@ def auto_assign():
         )
         state.replace_line_assignments(line_assignments)
     state.save_session()
-    return jsonify({"ok": True, "cells": assignments, "lines": line_assignments})
+    return jsonify(
+        {
+            "ok": True,
+            "cells": assignments,
+            "lines": line_assignments,
+            "grid": state.get_colored_grid(),
+            "roads": state.get_colored_roads(),
+            "colors": state.get_tractor_colors(),
+        }
+    )
 
 
 @app.post("/api/build")
@@ -305,12 +349,17 @@ def build_routes():
 
 @app.get("/api/status")
 def get_status():
+    assignments = state.get_assignment_snapshot()
     return jsonify(
         {
             "running": state.is_running,
             "eta": state.get_eta(),
             "log": state.get_log_tail(200),
             "google_ok": state.google_ok,
+            "assign_cells": assignments["cells"],
+            "assign_lines": assignments["lines"],
+            "tractor_colors": state.get_tractor_colors(),
+            "progress": state.get_progress(),
         }
     )
 

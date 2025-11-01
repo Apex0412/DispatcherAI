@@ -33,6 +33,18 @@ def _line_length_km(coords: Sequence[Tuple[float, float]]) -> float:
     return sum(_haversine(coords[i], coords[i + 1]) for i in range(len(coords) - 1))
 
 
+def _format_eta(seconds: float) -> str:
+    if seconds <= 0:
+        return "--"
+    minutes, sec = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours > 0:
+        return f"{hours:d}ч {minutes:02d}м"
+    if minutes > 0:
+        return f"{minutes:d}м {sec:02d}с"
+    return f"{sec:d}с"
+
+
 def _load_base_coordinates(base_path: str) -> Tuple[float, float]:
     if not os.path.exists(base_path):
         raise FileNotFoundError("Отсутствует файл BASE.json")
@@ -123,6 +135,8 @@ def build_routes_for_all(state: AppState) -> None:
     except Exception as exc:
         state.log(f"[ROUTING] {exc}")
         state.is_running = False
+        state.clear_progress()
+        state.set_eta("")
         return
 
     with state.lock:
@@ -136,6 +150,8 @@ def build_routes_for_all(state: AppState) -> None:
     if not road_features:
         state.log("[ROUTING] Нет дорожных сегментов")
         state.is_running = False
+        state.clear_progress()
+        state.set_eta("")
         return
 
     from shapely.geometry import shape
@@ -190,29 +206,17 @@ def build_routes_for_all(state: AppState) -> None:
         tractor_lines.setdefault(tractor, {})[fid] = remaining_lines[fid]
 
     routes_features: List[Dict] = []
-    colors = [
-        "#e41a1c",
-        "#377eb8",
-        "#4daf4a",
-        "#984ea3",
-        "#ff7f00",
-        "#ffff33",
-        "#a65628",
-        "#f781bf",
-        "#999999",
-        "#1b9e77",
-        "#d95f02",
-        "#7570b3",
-        "#e7298a",
-        "#66a61e",
-        "#a6cee3",
-    ]
+    total_targets = sum(len(lines) for lines in tractor_lines.values())
+    processed_lines = 0
+    state.set_progress("Маршрутизация", 0, max(1, total_targets))
+    start_time = time.time()
 
     for tractor in range(1, tractors + 1):
         assigned = dict(tractor_lines.get(tractor, {}))
         if not assigned:
             state.log(f"[ROUTING] Трактор {tractor:02d}: нет линий для маршрута")
             continue
+        state.log(f"[ROUTING] Трактор {tractor:02d}: старт маршрута, линий {len(assigned)}")
         current_point = (base_lon, base_lat)
         path: List[Tuple[float, float]] = [current_point]
         used_lines: set[str] = set()
@@ -224,10 +228,21 @@ def build_routes_for_all(state: AppState) -> None:
                 break
             line_coords = _assemble_line_coords(geom)
             jump_target = line_coords[0]
+            state.log(
+                f"Трактор {tractor:02d}: переезд от {current_point[1]:.5f},{current_point[0]:.5f} к линии {next_id}"
+            )
             jump_points = _request_directions(state, current_point, jump_target)
             if not jump_points:
                 jump_points = [current_point, jump_target]
+                state.log(
+                    f"Трактор {tractor:02d}: используется прямой переезд к {next_id} (fallback)"
+                )
+            else:
+                state.log(
+                    f"Трактор {tractor:02d}: переезд к {next_id} — получено {len(jump_points)} точек"
+                )
             _extend_path(path, jump_points)
+            state.log(f"Трактор {tractor:02d}: прохожу линию {next_id} ({len(line_coords)} точек)")
             _extend_path(path, line_coords)
             total_distance = _line_length_km(path)
             current_point = line_coords[-1]
@@ -236,6 +251,14 @@ def build_routes_for_all(state: AppState) -> None:
             state.log(
                 f"Трактор {tractor:02d}: добавлена линия {next_id}, длина маршрута {total_distance:.2f} км"
             )
+            processed_lines += 1
+            state.advance_progress()
+            elapsed = max(0.0, time.time() - start_time)
+            if processed_lines > 0 and total_targets > 0:
+                avg = elapsed / processed_lines
+                remaining = max(0, total_targets - processed_lines)
+                eta_seconds = avg * remaining
+                state.set_eta(f"~{_format_eta(eta_seconds)}")
             time.sleep(REQUEST_PAUSE)
             if total_distance >= state.limit_km:
                 state.log(f"Трактор {tractor:02d}: достигнут лимит {state.limit_km:.1f} км")
@@ -246,25 +269,30 @@ def build_routes_for_all(state: AppState) -> None:
             "properties": {
                 "tractor": tractor,
                 "distance_km": round(total_distance, 3),
-                "color": colors[(tractor - 1) % len(colors)],
+                "color": state.get_tractor_color(tractor),
             },
             "geometry": {
                 "type": "LineString",
                 "coordinates": path,
             },
         }
+        state.log(
+            f"[ROUTING] Трактор {tractor:02d}: завершён маршрут, длина {total_distance:.2f} км, сегментов {len(used_lines)}"
+        )
         routes_features.append(feature)
 
     state.set_routes_geojson({"type": "FeatureCollection", "features": routes_features})
     state.log("[ROUTING] Построение маршрутов завершено")
     state.is_running = False
     state.set_eta("")
+    state.clear_progress()
 
 
 def run_async(state: AppState) -> threading.Thread:
     state.is_running = True
     state.reset_routes()
     state.set_eta("В работе…")
+    state.set_progress("Подготовка", 0, 1)
     thread = threading.Thread(target=build_routes_for_all, args=(state,), daemon=True)
     thread.start()
     return thread
